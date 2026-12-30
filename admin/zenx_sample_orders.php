@@ -125,9 +125,7 @@ if ($detailId > 0) {
 <!doctype html>
 <html <?php echo HTML_PARAMS; ?>>
 <head>
-<meta charset="<?php echo CHARSET; ?>">
-<title><?php echo TITLE; ?> - zenX Sample Orders</title>
-<link rel="stylesheet" href="includes/stylesheet.css">
+<?php require DIR_WS_INCLUDES . 'admin_html_head.php'; ?>
 <style>
 .zenx-so-tabs{display:flex;gap:.5rem;margin:1rem 0}.zenx-so-tabs a{padding:.5rem 1rem;border:1px solid #888;border-radius:.5rem;text-decoration:none}
 .zenx-so-tabs a.active{font-weight:700}.zenx-so-tiles{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
