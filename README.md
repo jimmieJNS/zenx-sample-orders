@@ -12,7 +12,7 @@ but nothing in it is flooring-specific.
   manufacturer. Shipping is charged at checkout.
 - New setting for words after the button price, such as "plus shipping".
 - Checkout samples also appear on the sample order list.
-- Upgrade: copy the `v1.1.1` folder beside `v1.0.0`, then click Upgrade in
+- Upgrade: copy the `v1.1.1` folder beside the installed version folder, then click Upgrade in
   Plugin Manager. Settings and past sample orders are kept.
 
 ## How it works
