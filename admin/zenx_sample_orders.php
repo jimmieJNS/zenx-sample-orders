@@ -7,24 +7,38 @@ $statuses = [
     'new' => 'New', 'ordered' => 'Ordered from Supplier', 'shipped' => 'Shipped',
     'ready' => 'Ready for Pickup', 'completed' => 'Completed', 'cancelled' => 'Cancelled',
 ];
+if (defined('ZENX_SAMPLE_STATUS_LABELS')) {
+    foreach (explode(',', (string)ZENX_SAMPLE_STATUS_LABELS) as $pair) {
+        $parts = explode('|', $pair, 2);
+        if (count($parts) === 2 && isset($statuses[trim($parts[0])]) && trim($parts[1]) !== '') {
+            $statuses[trim($parts[0])] = trim($parts[1]);
+        }
+    }
+}
 $settingDefs = [
-    'ZENX_SAMPLE_ENABLED' => ['Sample Orders Enabled', 'checkbox', 'Show the sample button and accept sample orders.'],
-    'ZENX_SAMPLE_BUTTON_TEXT' => ['Button Text', 'text', 'Text on the product-page button.'],
-    'ZENX_SAMPLE_PRICE' => ['Sample Price Each (0 = free)', 'number', 'Charged per sample. The store contacts the customer about payment; this module does not take payment.'],
-    'ZENX_SAMPLE_MAX_QTY' => ['Maximum Samples Per Order', 'number', '1 to 50.'],
-    'ZENX_SAMPLE_CATEGORY_IDS' => ['Eligible Category IDs', 'text', 'Blank = all products. Comma-separated category IDs; subcategories are included.'],
-    'ZENX_SAMPLE_MANUFACTURER_IDS' => ['Eligible Manufacturer IDs', 'text', 'Blank = all manufacturers. Comma-separated manufacturer IDs. If both lists are filled, a product must match both.'],
-    'ZENX_SAMPLE_ALLOW_PICKUP' => ['Allow Pickup', 'checkbox', 'Let customers choose pickup instead of shipping.'],
-    'ZENX_SAMPLE_INTRO' => ['Form Intro Text', 'text', 'Shown at the top of the sample order form.'],
-    'ZENX_SAMPLE_NOTIFY_STORE' => ['Email Store on New Sample Order', 'checkbox', 'Off by default; nothing is emailed until this is on.'],
-    'ZENX_SAMPLE_NOTIFY_EMAIL' => ['Store Notification Email', 'text', 'Blank = store owner email.'],
-    'ZENX_SAMPLE_NOTIFY_CUSTOMER' => ['Email Customer Confirmation', 'checkbox', 'Off by default; nothing is emailed until this is on.'],
+    'ZENX_SAMPLE_ENABLED' => ['Sample Orders Enabled', 'checkbox', 'Show the sample button and accept sample orders.', 'Yes'],
+    'ZENX_SAMPLE_BUTTON_TEXT' => ['Button Text', 'text', 'Text on the product-page button.', 'Order a Sample'],
+    'ZENX_SAMPLE_PRICE' => ['Sample Price Each (0 = free)', 'number', 'Charged per sample. The store contacts the customer about payment; this module does not take payment.', '0'],
+    'ZENX_SAMPLE_MAX_QTY' => ['Maximum Samples Per Order', 'number', '1 to 50.', '5'],
+    'ZENX_SAMPLE_CATEGORY_IDS' => ['Eligible Category IDs', 'text', 'Blank = all products. Comma-separated category IDs; subcategories are included.', '(blank — all products)'],
+    'ZENX_SAMPLE_MANUFACTURER_IDS' => ['Eligible Manufacturer IDs', 'text', 'Blank = all manufacturers. Comma-separated manufacturer IDs. If both lists are filled, a product must match both.', '(blank — all manufacturers)'],
+    'ZENX_SAMPLE_ALLOW_PICKUP' => ['Allow Pickup', 'checkbox', 'Let customers choose pickup instead of shipping.', 'Yes'],
+    'ZENX_SAMPLE_INTRO' => ['Form Intro Text', 'text', 'Shown at the top of the sample order form.', 'Tell us where to send your sample and we will get it ordered for you.'],
+    'ZENX_SAMPLE_NOTIFY_STORE' => ['Email Store on New Sample Order', 'checkbox', 'Off by default; nothing is emailed until this is on.', 'No'],
+    'ZENX_SAMPLE_NOTIFY_EMAIL' => ['Store Notification Email', 'text', 'Blank = store owner email.', '(blank — store owner email)'],
+    'ZENX_SAMPLE_NOTIFY_CUSTOMER' => ['Email Customer Confirmation', 'checkbox', 'Off by default; nothing is emailed until this is on.', 'No'],
 ];
 $settingDefs += [
-    'ZENX_SAMPLE_MODE' => ['How samples are ordered', 'mode', 'Request form: you get a request and no payment is taken. Add to cart: the sample goes through checkout, so shipping is quoted and paid. Set sample weights on the Cart samples tab first; a product without one keeps the request form.'],
-    'ZENX_SAMPLE_SHIPPING_NOTE' => ['Words after the price on the button', 'text', 'For example "plus shipping". Blank = nothing.'],
-    'ZENX_SAMPLE_NAME_PREFIX' => ['Cart samples: words before the product name', 'text', 'For example "Sample: ".'],
-    'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'text', 'Used when the category is first created.'],
+    'ZENX_SAMPLE_MODE' => ['How samples are ordered', 'mode', 'Request form: you get a request and no payment is taken. Add to cart: the sample goes through checkout, so shipping is quoted and paid. Set sample weights on the Cart samples tab first; a product without one keeps the request form.', 'Request form'],
+    'ZENX_SAMPLE_SHIPPING_NOTE' => ['Words after the price on the button', 'text', 'For example "plus shipping". Blank = nothing.', '(blank)'],
+    'ZENX_SAMPLE_NAME_PREFIX' => ['Cart samples: words before the product name', 'text', 'For example "Sample: ".', 'Sample: '],
+    'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'text', 'Used when the category is first created.', 'Samples'],
+    'ZENX_SAMPLE_STATUS_LABELS' => ['Status labels', 'text', 'key|Label pairs, comma separated. Keys (new, ordered, shipped, ready, completed, cancelled) stay the same; only the words change.', 'new|New,ordered|Ordered from Supplier,shipped|Shipped,ready|Ready for Pickup,completed|Completed,cancelled|Cancelled'],
+    'ZENX_SAMPLE_RATE_LIMIT_PER_HOUR' => ['Requests allowed per hour per visitor/email', 'number', '0 = no limit.', '5'],
+    'ZENX_SAMPLE_ADMIN_LIST_LIMIT' => ['Admin list: most recent sample orders shown', 'number', '10 to 1000.', '200'],
+    'ZENX_SAMPLE_EMAIL_ACCENT_COLOR' => ['Email accent colour', 'text', 'Hex colour for email headings, table header and buttons.', '#173f63'],
+    'ZENX_SAMPLE_SUCCESS_TEXT' => ['Thank-you wording after a request', 'text', 'Shown on the form after a sample request is received.', 'Thank you — we received your sample order.'],
+    'ZENX_SAMPLE_SUBMIT_TEXT' => ['Form submit button wording', 'text', 'Text on the sample form submit button.', 'Order My Sample'],
 ];
 $message = '';
 $tab = in_array($_GET['tab'] ?? '', ['settings', 'cart'], true) ? $_GET['tab'] : 'orders';
@@ -53,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = 'Cart sample prices and sizes saved.';
     } elseif (isset($_POST['save_settings'])) {
         $tab = 'settings';
-        foreach ($settingDefs as $key => [$title, $type, $help]) {
+        foreach ($settingDefs as $key => [$title, $type, $help, $default]) {
             $value = $type === 'checkbox'
                 ? (!empty($_POST[$key]) ? '1' : '0')
                 : trim((string)($_POST[$key] ?? ''));
@@ -61,6 +75,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($key === 'ZENX_SAMPLE_MAX_QTY') $value = (string)max(1, min(50, (int)$value));
             if ($key === 'ZENX_SAMPLE_BUTTON_TEXT' && $value === '') $value = 'Order a Sample';
             if ($key === 'ZENX_SAMPLE_MODE') $value = $value === 'cart' ? 'cart' : 'request';
+            if ($key === 'ZENX_SAMPLE_RATE_LIMIT_PER_HOUR') $value = (string)max(0, min(1000, (int)$value));
+            if ($key === 'ZENX_SAMPLE_ADMIN_LIST_LIMIT') $value = (string)max(10, min(1000, (int)$value));
+            if ($key === 'ZENX_SAMPLE_EMAIL_ACCENT_COLOR' && !preg_match('/^#[0-9a-fA-F]{6}$/', $value)) $value = '#173f63';
+            if ($key === 'ZENX_SAMPLE_SUBMIT_TEXT' && $value === '') $value = 'Order My Sample';
+            if ($key === 'ZENX_SAMPLE_SUCCESS_TEXT' && $value === '') $value = 'Thank you — we received your sample order.';
             $db->Execute("UPDATE " . TABLE_CONFIGURATION
                 . " SET configuration_value = '" . $db->prepare_input($value) . "'"
                 . " WHERE configuration_key = '" . $db->prepare_input($key) . "'");
@@ -105,7 +124,7 @@ if ($tab === 'orders' && $detailId <= 0) {
         . " FROM " . TABLE_ZENX_SAMPLE_ORDERS . " o"
         . " LEFT JOIN " . TABLE_ZENX_SAMPLE_ORDER_ITEMS . " i ON i.sample_order_id = o.sample_order_id"
         . ($where ? " WHERE " . implode(' AND ', $where) : '')
-        . " ORDER BY o.sample_order_id DESC LIMIT 200";
+        . " ORDER BY o.sample_order_id DESC LIMIT " . max(10, min(1000, (int)(defined('ZENX_SAMPLE_ADMIN_LIST_LIMIT') ? ZENX_SAMPLE_ADMIN_LIST_LIMIT : 200)));
     $r = $db->Execute($sql);
     while (!$r->EOF) { $orders[] = $r->fields; $r->MoveNext(); }
 }
@@ -153,7 +172,7 @@ if ($detailId > 0) {
   <?php if ($tab === 'settings') { ?>
     <h2>Settings</h2>
     <?php echo zen_draw_form('zenx_sample_settings', FILENAME_ZENX_SAMPLE_ORDERS, 'tab=settings', 'post'); ?>
-    <?php foreach ($settingDefs as $key => [$title, $type, $help]) { ?>
+    <?php foreach ($settingDefs as $key => [$title, $type, $help, $default]) { ?>
       <p>
         <?php if ($type === 'mode') { ?>
           <label><?php echo $e($title); ?><br>
@@ -172,7 +191,7 @@ if ($detailId > 0) {
                  name="<?php echo $e($key); ?>" size="60"
                  value="<?php echo $e($setting($key)); ?>"></label>
         <?php } ?>
-        <br><small><?php echo $e($help); ?></small>
+        <br><small><?php echo $e($help); ?> Default: <?php echo $e($default); ?></small>
       </p>
     <?php } ?>
     <p><button type="submit" name="save_settings" value="1" class="btn btn-primary">Save settings</button></p>

@@ -1,4 +1,4 @@
-# zenX Sample Orders v1.1.1
+# zenX Sample Orders v1.1.2
 
 Let customers order a sample from a product page, and work the requests
 from one admin queue. Built for flooring and other sample-driven stores,
@@ -12,7 +12,7 @@ but nothing in it is flooring-specific.
   manufacturer. Shipping is charged at checkout.
 - New setting for words after the button price, such as "plus shipping".
 - Checkout samples also appear on the sample order list.
-- Upgrade: copy the `v1.1.1` folder beside the installed version folder, then click Upgrade in
+- Upgrade: copy the `v1.1.2` folder beside the installed version folder, then click Upgrade in
   Plugin Manager. Settings and past sample orders are kept.
 
 ## How it works
@@ -50,6 +50,10 @@ Works with any template: the button is injected above the Add to Cart
 form, and the sample form uses standard Bootstrap utility classes.
 
 Requires Zen Cart 2.0.0–2.2.3. GPL-2.0.
+
+## v1.1.2 (2026-12-30)
+
+Hardcoded-audit settings: status labels, hourly request limit, admin list limit, email accent colour, thank-you and submit wording; defaults beside fields, saved values unchanged.
 
 ## v1.1.1 (2026-12-30)
 

@@ -23,6 +23,12 @@ class ScriptedInstaller extends ScriptedInstallBase
             'ZENX_SAMPLE_SHIPPING_NOTE' => ['Words added after the price on the button, such as plus shipping (blank = none)', ''],
             'ZENX_SAMPLE_NAME_PREFIX' => ['Cart samples: words before the product name', 'Sample: '],
             'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'Samples'],
+            'ZENX_SAMPLE_STATUS_LABELS' => ['Status labels (key|Label, comma separated; keys stay the same)', 'new|New,ordered|Ordered from Supplier,shipped|Shipped,ready|Ready for Pickup,completed|Completed,cancelled|Cancelled'],
+            'ZENX_SAMPLE_RATE_LIMIT_PER_HOUR' => ['Sample requests allowed per hour per visitor/email (0 = no limit)', '5'],
+            'ZENX_SAMPLE_ADMIN_LIST_LIMIT' => ['Admin sample orders list: most recent shown', '200'],
+            'ZENX_SAMPLE_EMAIL_ACCENT_COLOR' => ['Email accent colour (hex, e.g. #173f63)', '#173f63'],
+            'ZENX_SAMPLE_SUCCESS_TEXT' => ['Thank-you wording after a sample request', 'Thank you — we received your sample order.'],
+            'ZENX_SAMPLE_SUBMIT_TEXT' => ['Form submit button wording', 'Order My Sample'],
         ];
     }
 

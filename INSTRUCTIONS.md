@@ -1,4 +1,4 @@
-# Install — zenX Sample Orders v1.1.1
+# Install — zenX Sample Orders v1.1.2
 
 1. Copy the `ZenxSampleOrders` folder into `zc_plugins/` (encapsulated —
    do not copy its catalog/admin trees into the webroot).
@@ -24,7 +24,7 @@
   manufacturer. Shipping is charged at checkout.
 - New setting for words after the button price, such as "plus shipping".
 - Checkout samples also appear on the sample order list.
-- Upgrade: copy the `v1.1.1` folder beside the installed version folder, then click Upgrade in
+- Upgrade: copy the `v1.1.2` folder beside the installed version folder, then click Upgrade in
   Plugin Manager. Settings and past sample orders are kept.
 
 ## Uninstall
@@ -37,6 +37,10 @@ request history). To purge them too:
     DROP TABLE zenx_sample_orders;
 
 (Use your store's table prefix if you have one.)
+
+## v1.1.2 (2026-12-30)
+
+Hardcoded-audit settings conversion; defaults beside fields.
 
 ## v1.1.1 (2026-12-30)
 

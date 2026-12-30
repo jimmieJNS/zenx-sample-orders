@@ -13,7 +13,7 @@ $productUrl = !empty($zenx_so_product)
 
   <?php if (!empty($zenx_so_success)) { ?>
     <div class="alert alert-success" role="status">
-      <?= $zenx_so_e(TEXT_SUCCESS) ?>
+      <?= $zenx_so_e(defined('ZENX_SAMPLE_SUCCESS_TEXT') && trim((string)ZENX_SAMPLE_SUCCESS_TEXT) !== '' ? ZENX_SAMPLE_SUCCESS_TEXT : TEXT_SUCCESS) ?>
       <?php if (!empty($zenx_so_ref)) { ?>Your sample order reference is <strong><?= $zenx_so_e($zenx_so_ref) ?></strong>.<?php } ?>
     </div>
     <?php if (!empty($zenx_so_product)) { ?>
@@ -131,7 +131,7 @@ $productUrl = !empty($zenx_so_product)
     </div>
 
     <div class="d-flex flex-wrap gap-2 mt-4">
-      <button type="submit" class="btn btn-primary">Order My Sample</button>
+      <button type="submit" class="btn btn-primary"><?= $zenx_so_e(defined('ZENX_SAMPLE_SUBMIT_TEXT') && trim((string)ZENX_SAMPLE_SUBMIT_TEXT) !== '' ? ZENX_SAMPLE_SUBMIT_TEXT : 'Order My Sample') ?></button>
       <a class="btn btn-outline-secondary" href="<?= $zenx_so_e($productUrl) ?>">Back to Product</a>
     </div>
     </form>
