@@ -137,5 +137,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'send')
     }
 }
 
+// Cart samples: the product-page button posts here.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['action'] ?? '') === 'cart'
+    && isset($_POST['securityToken'])
+    && hash_equals((string)($_SESSION['securityToken'] ?? ''), (string)$_POST['securityToken'])
+    && $zenx_so_product !== null && $zenx_so_enabled
+    && ZenxSampleOrdersManager::canUseCart($zenx_so_product)) {
+    $inCart = ZenxSampleOrdersManager::cartSamples();
+    $existing = ZenxSampleOrdersManager::sampleIdFor((int)$zenx_so_product['products_id']);
+    if ($existing > 0 && isset($inCart[$existing])) {
+        $messageStack->add_session('shopping_cart', TEXT_ALREADY_IN_CART, 'caution');
+    } elseif (count($inCart) >= $zenx_so_max) {
+        $messageStack->add_session('shopping_cart', sprintf(TEXT_SAMPLE_LIMIT, $zenx_so_max), 'caution');
+    } else {
+        $sampleId = ZenxSampleOrdersManager::sampleProduct((int)$zenx_so_product['products_id']);
+        if ($sampleId > 0) $_SESSION['cart']->add_cart($sampleId, 1);
+    }
+    zen_redirect(zen_href_link(FILENAME_SHOPPING_CART, '', 'SSL'));
+}
+
 $breadcrumb->add(NAVBAR_TITLE);
 $zco_notifier->notify('NOTIFY_HEADER_END_ZENX_SAMPLE_ORDER');

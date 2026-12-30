@@ -16,6 +16,17 @@
 5. Optional: turn on the store/customer email notifications in
    Settings. They are off by default.
 
+## v1.1.0
+
+- New setting **How samples are ordered**: the request form (default, as
+  before) or add to cart, so checkout quotes and charges shipping.
+- New **Cart samples** tab: price (0 = free), weight and size per
+  manufacturer. Shipping is charged at checkout.
+- New setting for words after the button price, such as "plus shipping".
+- Checkout samples also appear on the sample order list.
+- Upgrade: copy the `v1.1.0` folder beside `v1.0.0`, then click Upgrade in
+  Plugin Manager. Settings and past sample orders are kept.
+
 ## Uninstall
 
 Plugin Manager > Uninstall removes the settings, configuration group and

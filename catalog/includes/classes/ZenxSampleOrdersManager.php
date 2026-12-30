@@ -192,6 +192,230 @@ class ZenxSampleOrdersManager
         }
     }
 
+    /* ------------------------------------------------- cart samples --- */
+
+    public static function cartMode(): bool
+    {
+        return self::setting('ZENX_SAMPLE_MODE', 'request') === 'cart';
+    }
+
+    /**
+     * Price, weight and size for one manufacturer's cart sample: its own
+     * row, with blanks filled from the "everyone else" row (0).
+     */
+    public static function rate(int $manufacturersId): array
+    {
+        global $db;
+        $rate = ['price' => null, 'weight' => 0.0, 'length' => 0.0, 'width' => 0.0, 'height' => 0.0];
+        foreach (array_unique([$manufacturersId, 0]) as $id) {
+            $r = $db->Execute("SELECT * FROM " . TABLE_ZENX_SAMPLE_RATES . " WHERE manufacturers_id = " . (int)$id);
+            if ($r->EOF) continue;
+            if ($rate['price'] === null && $r->fields['price'] !== null) $rate['price'] = (float)$r->fields['price'];
+            if ($rate['weight'] <= 0) $rate['weight'] = (float)$r->fields['weight'];
+            // A size is taken whole, never mixed from two rows.
+            if ($rate['length'] <= 0 && (float)$r->fields['length'] > 0) {
+                foreach (['length', 'width', 'height'] as $side) $rate[$side] = (float)$r->fields[$side];
+            }
+        }
+        // Free only when somebody typed 0 here; an unset price is not "free".
+        $rate['free'] = $rate['price'] !== null && $rate['price'] <= 0;
+        $rate['price'] = $rate['price'] ?? self::samplePrice();
+        return $rate;
+    }
+
+    /**
+     * Cart checkout needs a weight to quote shipping, and cannot carry a
+     * product's options, so those products keep the request form.
+     */
+    public static function canUseCart(array $product): bool
+    {
+        global $db;
+        if (!self::cartMode()) return false;
+        $rate = self::rate((int)($product['manufacturers_id'] ?? 0));
+        // Unweighed and unpriced samples use the request form.
+        if ($rate['weight'] <= 0 || ($rate['price'] <= 0 && !$rate['free'])) return false;
+        $r = $db->Execute("SELECT products_attributes_id FROM " . TABLE_PRODUCTS_ATTRIBUTES
+            . " WHERE products_id = " . (int)$product['products_id'] . " LIMIT 1");
+        return $r->EOF;
+    }
+
+    public static function isSample(int $productsId): bool
+    {
+        global $db;
+        if (!defined('ZENX_SAMPLE_MODE')) return false;
+        $r = $db->Execute("SELECT sample_id FROM " . TABLE_ZENX_SAMPLE_PRODUCTS . " WHERE sample_id = " . (int)$productsId . " LIMIT 1");
+        return !$r->EOF;
+    }
+
+    public static function sampleIdFor(int $productsId): int
+    {
+        global $db;
+        $r = $db->Execute("SELECT sample_id FROM " . TABLE_ZENX_SAMPLE_PRODUCTS . " WHERE products_id = " . (int)$productsId);
+        return $r->EOF ? 0 : (int)$r->fields['sample_id'];
+    }
+
+    private static function categoryId(): int
+    {
+        global $db;
+        $name = trim(self::setting('ZENX_SAMPLE_CATEGORY_NAME', 'Samples')) ?: 'Samples';
+        // The category our samples are already in, if there is one.
+        $r = $db->Execute("SELECT p.master_categories_id AS id FROM " . TABLE_ZENX_SAMPLE_PRODUCTS . " z JOIN "
+            . TABLE_PRODUCTS . " p ON p.products_id = z.sample_id JOIN " . TABLE_CATEGORIES
+            . " c ON c.categories_id = p.master_categories_id LIMIT 1");
+        if (!$r->EOF) return (int)$r->fields['id'];
+        // Switched off, so it stays out of the store menu.
+        $db->Execute("INSERT INTO " . TABLE_CATEGORIES . " (parent_id, sort_order, date_added, categories_status) VALUES (0, 9999, now(), 0)");
+        $id = (int)$db->insert_ID();
+        foreach ($db->Execute("SELECT languages_id FROM " . TABLE_LANGUAGES) as $language) {
+            zen_db_perform(TABLE_CATEGORIES_DESCRIPTION, [
+                'categories_id' => $id, 'language_id' => (int)$language['languages_id'],
+                'categories_name' => $name, 'categories_description' => '',
+            ]);
+        }
+        return $id;
+    }
+
+    /** Creates or refreshes the hidden sample product for a product. */
+    public static function sampleProduct(int $productsId): int
+    {
+        global $db;
+        $parent = $db->Execute("SELECT * FROM " . TABLE_PRODUCTS . " WHERE products_id = " . $productsId . " AND products_status = 1");
+        if ($parent->EOF) return 0;
+        $rate = self::rate((int)$parent->fields['manufacturers_id']);
+        $data = [
+            'products_type' => 1,
+            'products_quantity' => 100000,
+            'products_model' => substr($parent->fields['products_model'] . '-SAMPLE', 0, 32),
+            'products_image' => (string)$parent->fields['products_image'],
+            'products_price' => max(0, $rate['price']),
+            'products_weight' => $rate['weight'],
+            'products_status' => 1,
+            'products_tax_class_id' => (int)$parent->fields['products_tax_class_id'],
+            'manufacturers_id' => (int)$parent->fields['manufacturers_id'],
+            'products_quantity_order_min' => 1,
+            'products_quantity_order_units' => 1,
+            'products_quantity_order_max' => 1,
+            'products_quantity_mixed' => 0,
+            'product_is_free' => 0,
+            'product_is_call' => 0,
+            'products_virtual' => 0,
+        ];
+        foreach (['length', 'width', 'height'] as $side) {
+            if (array_key_exists('products_' . $side, $parent->fields)) $data['products_' . $side] = $rate[$side];
+        }
+        $existing = $db->Execute("SELECT z.sample_id FROM " . TABLE_ZENX_SAMPLE_PRODUCTS . " z JOIN " . TABLE_PRODUCTS
+            . " p ON p.products_id = z.sample_id WHERE z.products_id = " . $productsId);
+        if (!$existing->EOF) {
+            $sampleId = (int)$existing->fields['sample_id'];
+            zen_db_perform(TABLE_PRODUCTS, $data, 'update', 'products_id = ' . $sampleId);
+        } else {
+            $category = self::categoryId();
+            // An old date keeps samples out of "New Products".
+            $data += ['master_categories_id' => $category, 'products_date_added' => '2000-01-01 00:00:00'];
+            zen_db_perform(TABLE_PRODUCTS, $data);
+            $sampleId = (int)$db->insert_ID();
+            $db->Execute("INSERT INTO " . TABLE_PRODUCTS_TO_CATEGORIES . " (products_id, categories_id) VALUES (" . $sampleId . ", " . $category . ")");
+            $db->Execute("REPLACE INTO " . TABLE_ZENX_SAMPLE_PRODUCTS . " (products_id, sample_id) VALUES (" . $productsId . ", " . $sampleId . ")");
+        }
+        $prefix = self::setting('ZENX_SAMPLE_NAME_PREFIX', 'Sample: ');
+        if ($prefix !== '' && substr($prefix, -1) !== ' ') $prefix .= ' ';
+        $names = $db->Execute("SELECT language_id, products_name FROM " . TABLE_PRODUCTS_DESCRIPTION . " WHERE products_id = " . $productsId);
+        foreach ($names as $row) {
+            $where = " WHERE products_id = " . $sampleId . " AND language_id = " . (int)$row['language_id'];
+            $db->Execute("DELETE FROM " . TABLE_PRODUCTS_DESCRIPTION . $where);
+            zen_db_perform(TABLE_PRODUCTS_DESCRIPTION, [
+                'products_id' => $sampleId, 'language_id' => (int)$row['language_id'],
+                'products_name' => mb_substr($prefix . $row['products_name'], 0, 191),
+                'products_description' => '',
+                'products_url' => '',
+            ]);
+        }
+        if (function_exists('zen_update_products_price_sorter')) zen_update_products_price_sorter($sampleId);
+        return $sampleId;
+    }
+
+    /** Sample lines in the cart: cart id => quantity. */
+    public static function cartSamples(): array
+    {
+        $lines = [];
+        foreach ((array)($_SESSION['cart']->contents ?? []) as $uprid => $line) {
+            if (self::isSample((int)$uprid)) $lines[$uprid] = (float)($line['qty'] ?? 0);
+        }
+        return $lines;
+    }
+
+    /** One of each sample, and no more than the maximum per order. */
+    public static function enforceLimits(): bool
+    {
+        $changed = false;
+        $count = 0;
+        foreach (self::cartSamples() as $uprid => $qty) {
+            if ($count >= self::maxQty()) {
+                $_SESSION['cart']->remove($uprid);
+                $changed = true;
+                continue;
+            }
+            $count++;
+            if ($qty > 1) {
+                $_SESSION['cart']->update_quantity($uprid, 1);
+                $changed = true;
+            }
+        }
+        return $changed;
+    }
+
+    /** Puts checkout samples on the same work list as sample requests. */
+    public static function queueOrder(int $ordersId): void
+    {
+        global $db;
+        $lines = $db->Execute("SELECT op.products_id AS sample_id, op.final_price, op.products_quantity, z.products_id"
+            . " FROM " . TABLE_ORDERS_PRODUCTS . " op JOIN " . TABLE_ZENX_SAMPLE_PRODUCTS . " z ON z.sample_id = op.products_id"
+            . " WHERE op.orders_id = " . $ordersId);
+        if ($lines->EOF) return;
+        $order = $db->Execute("SELECT * FROM " . TABLE_ORDERS . " WHERE orders_id = " . $ordersId);
+        if ($order->EOF) return;
+        $o = $order->fields;
+        foreach ($lines as $line) {
+            $product = self::product((int)$line['products_id']);
+            if ($product === null) continue;
+            $price = (float)$line['final_price'];
+            $qty = max(1, (int)$line['products_quantity']);
+            zen_db_perform(TABLE_ZENX_SAMPLE_ORDERS, [
+                'customers_id' => (int)$o['customers_id'],
+                'customer_name' => $o['delivery_name'] !== '' ? $o['delivery_name'] : $o['customers_name'],
+                'customer_email' => $o['customers_email_address'],
+                'customer_phone' => (string)$o['customers_telephone'],
+                'address1' => (string)$o['delivery_street_address'],
+                'city' => (string)$o['delivery_city'],
+                'state' => (string)$o['delivery_state'],
+                'postcode' => (string)$o['delivery_postcode'],
+                'country' => (string)$o['delivery_country'],
+                'fulfillment' => 'ship',
+                'status' => 'new',
+                'sample_price' => $price,
+                'qty' => $qty,
+                'total' => $price * $qty,
+                'notes' => 'Checked out on order #' . $ordersId . ' (' . $o['payment_method'] . ').',
+                'admin_notes' => '',
+                'ip_address' => (string)($o['ip_address'] ?? ''),
+                'user_agent' => '',
+                'date_added' => 'now()',
+                'date_modified' => 'now()',
+            ]);
+            $id = (int)$db->insert_ID();
+            zen_db_perform(TABLE_ZENX_SAMPLE_ORDER_ITEMS, [
+                'sample_order_id' => $id,
+                'products_id' => (int)$product['products_id'],
+                'products_name' => (string)$product['products_name'],
+                'products_model' => (string)($product['products_model'] ?? ''),
+                'manufacturers_id' => (int)($product['manufacturers_id'] ?? 0),
+                'manufacturers_name' => (string)($product['manufacturers_name'] ?? ''),
+                'qty' => $qty,
+                'price' => $price,
+            ]);
+        }
+    }
+
     /** Footer script: build the sample button above Add to Cart. */
     public static function renderButton(): string
     {
@@ -200,25 +424,37 @@ class ZenxSampleOrdersManager
         if ($page !== 'product_info') return '';
         $pid = (int)($_GET['products_id'] ?? 0);
         $product = self::product($pid);
-        if ($product === null || !self::eligible($product)) return '';
-        $price = self::samplePrice();
+        if ($product === null || self::isSample($pid) || !self::eligible($product)) return '';
+        $cart = self::canUseCart($product);
+        $price = $cart ? self::rate((int)($product['manufacturers_id'] ?? 0))['price'] : self::samplePrice();
         $label = self::setting('ZENX_SAMPLE_BUTTON_TEXT', 'Order a Sample') ?: 'Order a Sample';
+        global $currencies;
         $sub = $price > 0
-            ? '$' . number_format($price, 2) . ' per sample'
+            ? $currencies->format($price) . ' per sample'
             : 'Free sample';
+        $note = trim(self::setting('ZENX_SAMPLE_SHIPPING_NOTE', ''));
+        if ($note !== '') $sub .= ' ' . $note;
         $url = zen_href_link(FILENAME_ZENX_SAMPLE_ORDER, 'products_id=' . $pid, 'SSL');
-        $config = ['url' => $url, 'label' => $label, 'sub' => $sub];
+        if ($cart) {
+            $url = zen_href_link(FILENAME_ZENX_SAMPLE_ORDER, 'products_id=' . $pid . '&action=cart', 'SSL');
+        }
+        $config = ['url' => $url, 'label' => $label, 'sub' => $sub,
+            'token' => $cart ? (string)($_SESSION['securityToken'] ?? '') : ''];
         return '<script>(function(){var c='
             . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP) . ';'
             . 'function add(){if(document.getElementById("zenxSampleOrderBtn"))return;'
-            . 'var a=document.createElement("a");a.id="zenxSampleOrderBtn";a.href=c.url;'
+            . 'var a=document.createElement(c.token?"button":"a");a.id="zenxSampleOrderBtn";'
+            . 'if(c.token){a.type="submit";}else{a.href=c.url;}'
             . 'a.className="btn btn-outline-primary zenx-sample-order-btn";'
             . 'a.style.cssText="display:inline-flex;flex-direction:column;align-items:center;gap:0;margin:0.5rem 0.5rem 0.5rem 0;padding:0.45rem 1rem;line-height:1.25";'
             . 'var s=document.createElement("span");s.textContent=c.label;a.appendChild(s);'
             . 'var t=document.createElement("small");t.textContent=c.sub;t.style.opacity="0.8";a.appendChild(t);'
             . 'var qty=document.getElementById("zenxQty")||document.querySelector(\'input[name="cart_quantity"]\');'
             . 'var anchor=qty?(qty.closest("form")||qty.parentElement):document.querySelector("h1");'
-            . 'if(anchor&&anchor.parentElement){anchor.parentElement.insertBefore(a,anchor);}else{document.body.appendChild(a);}}'
+            // Cart samples are posted, so the button gets its own small form.
+            . 'var el=a;if(c.token){el=document.createElement("form");el.method="post";el.action=c.url;'
+            . 'var h=document.createElement("input");h.type="hidden";h.name="securityToken";h.value=c.token;el.appendChild(h);el.appendChild(a);}'
+            . 'if(anchor&&anchor.parentElement){anchor.parentElement.insertBefore(el,anchor);}else{document.body.appendChild(el);}}'
             . 'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",add);}else{add();}})();</script>' . "\n";
     }
 }

@@ -20,8 +20,14 @@ $settingDefs = [
     'ZENX_SAMPLE_NOTIFY_EMAIL' => ['Store Notification Email', 'text', 'Blank = store owner email.'],
     'ZENX_SAMPLE_NOTIFY_CUSTOMER' => ['Email Customer Confirmation', 'checkbox', 'Off by default; nothing is emailed until this is on.'],
 ];
+$settingDefs += [
+    'ZENX_SAMPLE_MODE' => ['How samples are ordered', 'mode', 'Request form: you get a request and no payment is taken. Add to cart: the sample goes through checkout, so shipping is quoted and paid. Set sample weights on the Cart samples tab first; a product without one keeps the request form.'],
+    'ZENX_SAMPLE_SHIPPING_NOTE' => ['Words after the price on the button', 'text', 'For example "plus shipping". Blank = nothing.'],
+    'ZENX_SAMPLE_NAME_PREFIX' => ['Cart samples: words before the product name', 'text', 'For example "Sample: ".'],
+    'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'text', 'Used when the category is first created.'],
+];
 $message = '';
-$tab = ($_GET['tab'] ?? 'orders') === 'settings' ? 'settings' : 'orders';
+$tab = in_array($_GET['tab'] ?? '', ['settings', 'cart'], true) ? $_GET['tab'] : 'orders';
 $detailId = (int)($_GET['id'] ?? 0);
 
 $setting = static function (string $key, string $default = '') use ($db): string {
@@ -33,7 +39,19 @@ $e = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 $ref = static fn($id) => 'SO-' . str_pad((string)(int)$id, 4, '0', STR_PAD_LEFT);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['save_settings'])) {
+    if (isset($_POST['save_rates'])) {
+        $tab = 'cart';
+        foreach ((array)($_POST['rate'] ?? []) as $makerId => $row) {
+            $row = array_map(static fn($v) => trim((string)$v), (array)$row);
+            $db->Execute("DELETE FROM " . TABLE_ZENX_SAMPLE_RATES . " WHERE manufacturers_id = " . (int)$makerId);
+            if (implode('', $row) === '') continue;
+            $data = ['manufacturers_id' => (int)$makerId,
+                'price' => ($row['price'] ?? '') === '' ? 'null' : max(0, (float)$row['price'])];
+            foreach (['weight', 'length', 'width', 'height'] as $field) $data[$field] = max(0, (float)($row[$field] ?? 0));
+            zen_db_perform(TABLE_ZENX_SAMPLE_RATES, $data);
+        }
+        $message = 'Cart sample prices and sizes saved.';
+    } elseif (isset($_POST['save_settings'])) {
         $tab = 'settings';
         foreach ($settingDefs as $key => [$title, $type, $help]) {
             $value = $type === 'checkbox'
@@ -42,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($key === 'ZENX_SAMPLE_PRICE') $value = (string)max(0, (float)$value);
             if ($key === 'ZENX_SAMPLE_MAX_QTY') $value = (string)max(1, min(50, (int)$value));
             if ($key === 'ZENX_SAMPLE_BUTTON_TEXT' && $value === '') $value = 'Order a Sample';
+            if ($key === 'ZENX_SAMPLE_MODE') $value = $value === 'cart' ? 'cart' : 'request';
             $db->Execute("UPDATE " . TABLE_CONFIGURATION
                 . " SET configuration_value = '" . $db->prepare_input($value) . "'"
                 . " WHERE configuration_key = '" . $db->prepare_input($key) . "'");
@@ -129,6 +148,8 @@ if ($detailId > 0) {
        class="<?php echo $tab === 'orders' ? 'active' : ''; ?>">Sample Orders</a>
     <a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=settings'); ?>"
        class="<?php echo $tab === 'settings' ? 'active' : ''; ?>">Settings</a>
+    <a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=cart'); ?>"
+       class="<?php echo $tab === 'cart' ? 'active' : ''; ?>">Cart samples</a>
   </nav>
 
   <?php if ($tab === 'settings') { ?>
@@ -136,7 +157,13 @@ if ($detailId > 0) {
     <?php echo zen_draw_form('zenx_sample_settings', FILENAME_ZENX_SAMPLE_ORDERS, 'tab=settings', 'post'); ?>
     <?php foreach ($settingDefs as $key => [$title, $type, $help]) { ?>
       <p>
-        <?php if ($type === 'checkbox') { ?>
+        <?php if ($type === 'mode') { ?>
+          <label><?php echo $e($title); ?><br>
+          <select name="<?php echo $e($key); ?>">
+            <option value="request">Request form</option>
+            <option value="cart"<?php echo $setting($key) === 'cart' ? ' selected' : ''; ?>>Add to cart and check out</option>
+          </select></label>
+        <?php } elseif ($type === 'checkbox') { ?>
           <label><input type="checkbox" name="<?php echo $e($key); ?>" value="1"<?php echo $setting($key) === '1' ? ' checked' : ''; ?>>
           <?php echo $e($title); ?></label>
         <?php } else { ?>
@@ -155,6 +182,37 @@ if ($detailId > 0) {
     <p>Eligibility tip: leave both ID lists blank to offer samples on every
        product, or fill in the category and/or manufacturer IDs that offer
        samples. Category IDs include their subcategories.</p>
+
+  <?php } elseif ($tab === 'cart') {
+      $rates = [];
+      foreach ($db->Execute("SELECT * FROM " . TABLE_ZENX_SAMPLE_RATES) as $rate) $rates[(int)$rate['manufacturers_id']] = $rate;
+      $makers = [0 => 'All manufacturers (used where a row below is blank)'];
+      $only = array_filter(array_map('intval', preg_split('/[^0-9]+/', $setting('ZENX_SAMPLE_MANUFACTURER_IDS'))));
+      foreach ($db->Execute("SELECT manufacturers_id, manufacturers_name FROM " . TABLE_MANUFACTURERS . " ORDER BY manufacturers_name") as $maker) {
+          if (!$only || in_array((int)$maker['manufacturers_id'], $only, true)) {
+              $makers[(int)$maker['manufacturers_id']] = $maker['manufacturers_name'] . ' (ID ' . (int)$maker['manufacturers_id'] . ')';
+          }
+      }
+  ?>
+    <h2>Cart samples</h2>
+    <p>Used when samples are ordered through the cart. Enter the weight and size of the sample piece as you ship it.
+       Type 0 as the price for a free sample (checkout still charges shipping). A blank price uses <b>Sample Price Each</b>
+       from Settings. Products with options, and products with no weight or no price, keep the request form.</p>
+    <?php echo zen_draw_form('zenx_sample_rates', FILENAME_ZENX_SAMPLE_ORDERS, 'tab=cart', 'post'); ?>
+    <table class="table table-striped">
+      <tr><th>Manufacturer</th><th>Price</th><th>Weight</th><th>Length</th><th>Width</th><th>Height</th></tr>
+      <?php foreach ($makers as $makerId => $name) { ?>
+      <tr><td><?php echo $e($name); ?></td>
+        <?php foreach (['price', 'weight', 'length', 'width', 'height'] as $field) {
+            $value = $rates[$makerId][$field] ?? null;
+            $show = $value === null || ($field !== 'price' && (float)$value == 0) ? '' : (string)(float)$value; ?>
+        <td><input type="number" step="0.01" min="0" class="form-control" name="rate[<?php echo (int)$makerId; ?>][<?php echo $field; ?>]"
+                   value="<?php echo $e($show); ?>" aria-label="<?php echo $e($name . ' ' . $field); ?>"></td>
+        <?php } ?></tr>
+      <?php } ?>
+    </table>
+    <p><button type="submit" name="save_rates" value="1" class="btn btn-primary">Save cart samples</button></p>
+    </form>
 
   <?php } elseif ($detail !== null) { ?>
     <p><a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=orders'); ?>">&larr; Back to sample orders</a></p>

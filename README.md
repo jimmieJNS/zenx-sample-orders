@@ -1,8 +1,19 @@
-# zenX Sample Orders v1.0.0
+# zenX Sample Orders v1.1.0
 
 Let customers order a sample from a product page, and work the requests
 from one admin queue. Built for flooring and other sample-driven stores,
 but nothing in it is flooring-specific.
+
+## v1.1.0
+
+- New setting **How samples are ordered**: the request form (default, as
+  before) or add to cart, so checkout quotes and charges shipping.
+- New **Cart samples** tab: price (0 = free), weight and size per
+  manufacturer. Shipping is charged at checkout.
+- New setting for words after the button price, such as "plus shipping".
+- Checkout samples also appear on the sample order list.
+- Upgrade: copy the `v1.1.0` folder beside `v1.0.0`, then click Upgrade in
+  Plugin Manager. Settings and past sample orders are kept.
 
 ## How it works
 

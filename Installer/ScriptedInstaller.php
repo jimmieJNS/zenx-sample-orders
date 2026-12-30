@@ -19,6 +19,10 @@ class ScriptedInstaller extends ScriptedInstallBase
             'ZENX_SAMPLE_NOTIFY_STORE' => ['Email Store on New Sample Order (1=yes, 0=no)', '0'],
             'ZENX_SAMPLE_NOTIFY_EMAIL' => ['Store Notification Email (blank = store owner email)', ''],
             'ZENX_SAMPLE_NOTIFY_CUSTOMER' => ['Email Customer Confirmation (1=yes, 0=no)', '0'],
+            'ZENX_SAMPLE_MODE' => ['How samples are ordered (request = request form, cart = add to cart and check out)', 'request'],
+            'ZENX_SAMPLE_SHIPPING_NOTE' => ['Words added after the price on the button, such as plus shipping (blank = none)', ''],
+            'ZENX_SAMPLE_NAME_PREFIX' => ['Cart samples: words before the product name', 'Sample: '],
+            'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'Samples'],
         ];
     }
 
@@ -71,6 +75,28 @@ class ScriptedInstaller extends ScriptedInstallBase
             ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4'
         );
 
+        // Price, weight and size of a cart sample, per manufacturer (0 = everyone else).
+        $this->executeInstallerSql(
+            'CREATE TABLE IF NOT EXISTS ' . DB_PREFIX . 'zenx_sample_rates (
+                manufacturers_id int NOT NULL,
+                price decimal(12,4) NULL DEFAULT NULL,
+                weight decimal(12,4) NOT NULL DEFAULT 0,
+                length decimal(12,4) NOT NULL DEFAULT 0,
+                width decimal(12,4) NOT NULL DEFAULT 0,
+                height decimal(12,4) NOT NULL DEFAULT 0,
+                PRIMARY KEY (manufacturers_id)
+            ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4'
+        );
+        // Which hidden sample product belongs to which product.
+        $this->executeInstallerSql(
+            'CREATE TABLE IF NOT EXISTS ' . DB_PREFIX . 'zenx_sample_products (
+                products_id int NOT NULL,
+                sample_id int NOT NULL,
+                PRIMARY KEY (products_id),
+                KEY idx_sample (sample_id)
+            ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4'
+        );
+
         $group = $this->getOrCreateConfigGroupId('zenX Sample Orders', 'zenX Sample Orders settings');
         $sort = 10;
         foreach (self::settingDefs() as $key => [$title, $default]) {
@@ -104,6 +130,12 @@ class ScriptedInstaller extends ScriptedInstallBase
     {
         global $db;
         zen_deregister_admin_pages(['customersZenxSampleOrders']);
+        // Stop selling cart samples; old orders still point at them.
+        $exists = $db->Execute("SHOW TABLES LIKE '" . DB_PREFIX . "zenx_sample_products'");
+        if (!$exists->EOF) {
+            $db->Execute("UPDATE " . TABLE_PRODUCTS . " p JOIN " . DB_PREFIX . "zenx_sample_products z"
+                . " ON z.sample_id = p.products_id SET p.products_status = 0");
+        }
         $keys = array_keys(self::settingDefs());
         if (method_exists($this, 'deleteConfigurationKeys')) {
             $this->deleteConfigurationKeys($keys);
