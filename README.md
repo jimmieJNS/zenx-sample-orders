@@ -1,8 +1,17 @@
-# zenX Sample Orders v1.1.2
+# zenX Sample Orders v1.1.3
 
 Let customers order a sample from a product page, and work the requests
 from one admin queue. Built for flooring and other sample-driven stores,
 but nothing in it is flooring-specific.
+
+## v1.1.3 (2026-12-30)
+
+Admin list pagination: the working list opens on **Open** requests
+(New / Ordered / Shipped / Ready), most recent first. **Closed / Archived**
+(Completed / Cancelled), each status and **All** are counted tiles.
+Search plus a received-date range, and a per-page setting (default 25;
+10/25/50/100 in the filter) replaces the old most-recent cap — every
+request is reachable by paging, nothing is deleted.
 
 ## v1.1.0
 
@@ -12,7 +21,7 @@ but nothing in it is flooring-specific.
   manufacturer. Shipping is charged at checkout.
 - New setting for words after the button price, such as "plus shipping".
 - Checkout samples also appear on the sample order list.
-- Upgrade: copy the `v1.1.2` folder beside the installed version folder, then click Upgrade in
+- Upgrade: copy the `v1.1.3` folder beside the installed version folder, then click Upgrade in
   Plugin Manager. Settings and past sample orders are kept.
 
 ## How it works

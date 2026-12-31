@@ -35,7 +35,7 @@ $settingDefs += [
     'ZENX_SAMPLE_CATEGORY_NAME' => ['Cart samples: name of the hidden category that holds them', 'text', 'Used when the category is first created.', 'Samples'],
     'ZENX_SAMPLE_STATUS_LABELS' => ['Status labels', 'text', 'key|Label pairs, comma separated. Keys (new, ordered, shipped, ready, completed, cancelled) stay the same; only the words change.', 'new|New,ordered|Ordered from Supplier,shipped|Shipped,ready|Ready for Pickup,completed|Completed,cancelled|Cancelled'],
     'ZENX_SAMPLE_RATE_LIMIT_PER_HOUR' => ['Requests allowed per hour per visitor/email', 'number', '0 = no limit.', '5'],
-    'ZENX_SAMPLE_ADMIN_LIST_LIMIT' => ['Admin list: most recent sample orders shown', 'number', '10 to 1000.', '200'],
+    'ZENX_SAMPLE_PER_PAGE' => ['Admin list: sample orders per page', 'number', '5 to 200. The list pages through every request; nothing is hidden by a cap.', '25'],
     'ZENX_SAMPLE_EMAIL_ACCENT_COLOR' => ['Email accent colour', 'text', 'Hex colour for email headings, table header and buttons.', '#173f63'],
     'ZENX_SAMPLE_SUCCESS_TEXT' => ['Thank-you wording after a request', 'text', 'Shown on the form after a sample request is received.', 'Thank you — we received your sample order.'],
     'ZENX_SAMPLE_SUBMIT_TEXT' => ['Form submit button wording', 'text', 'Text on the sample form submit button.', 'Order My Sample'],
@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($key === 'ZENX_SAMPLE_BUTTON_TEXT' && $value === '') $value = 'Order a Sample';
             if ($key === 'ZENX_SAMPLE_MODE') $value = $value === 'cart' ? 'cart' : 'request';
             if ($key === 'ZENX_SAMPLE_RATE_LIMIT_PER_HOUR') $value = (string)max(0, min(1000, (int)$value));
-            if ($key === 'ZENX_SAMPLE_ADMIN_LIST_LIMIT') $value = (string)max(10, min(1000, (int)$value));
+            if ($key === 'ZENX_SAMPLE_PER_PAGE') $value = (string)max(5, min(200, (int)$value));
             if ($key === 'ZENX_SAMPLE_EMAIL_ACCENT_COLOR' && !preg_match('/^#[0-9a-fA-F]{6}$/', $value)) $value = '#173f63';
             if ($key === 'ZENX_SAMPLE_SUBMIT_TEXT' && $value === '') $value = 'Order My Sample';
             if ($key === 'ZENX_SAMPLE_SUCCESS_TEXT' && $value === '') $value = 'Thank you — we received your sample order.';
@@ -106,27 +106,96 @@ while (!$r->EOF) {
     $r->MoveNext();
 }
 
-$filterStatus = (string)($_GET['status'] ?? '');
-if (!isset($statuses[$filterStatus])) $filterStatus = '';
+// Working list = open requests, most recent first. Closed (completed /
+ // cancelled) requests live on their own tab; nothing is deleted or hidden
+ // by a cap — every list pages through all matching requests.
+$openStatuses = ['new', 'ordered', 'shipped', 'ready'];
+$closedStatuses = ['completed', 'cancelled'];
+$counts['open'] = array_sum(array_intersect_key($counts, array_flip($openStatuses)));
+$counts['closed'] = array_sum(array_intersect_key($counts, array_flip($closedStatuses)));
+$counts['all'] = $counts['open'] + $counts['closed'];
+
+$filterStatus = (string)($_GET['status'] ?? 'open');
+if (!isset($statuses[$filterStatus]) && !in_array($filterStatus, ['open', 'closed', 'all'], true)) {
+    $filterStatus = 'open';
+}
 $search = trim((string)($_GET['search'] ?? ''));
+$validDate = static fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)
+    && checkdate((int)substr($v, 5, 2), (int)substr($v, 8, 2), (int)substr($v, 0, 4)) ? $v : '';
+$fromDate = $validDate($_GET['from'] ?? '');
+$toDate = $validDate($_GET['to'] ?? '');
+$perPageSetting = max(5, min(200, (int)$setting('ZENX_SAMPLE_PER_PAGE', '25')));
+$perPage = in_array((int)($_GET['per_page'] ?? 0), [10, 25, 50, 100], true)
+    ? (int)$_GET['per_page'] : $perPageSetting;
+$page = max(1, (int)($_GET['page'] ?? 1));
+$listParams = ['tab' => 'orders', 'status' => $filterStatus];
+if ($search !== '') $listParams['search'] = $search;
+if ($fromDate !== '') $listParams['from'] = $fromDate;
+if ($toDate !== '') $listParams['to'] = $toDate;
+if (isset($_GET['per_page'])) $listParams['per_page'] = $perPage;
+$pager = static function (int $total, int $shown) use ($e, $listParams, $page, $perPage): string {
+    $pages = max(1, (int)ceil($total / $perPage));
+    $from = $total === 0 ? 0 : ($page - 1) * $perPage + 1;
+    $to = $total === 0 ? 0 : $from + $shown - 1;
+    $html = '<nav class="zenx-so-pager" aria-label="Sample orders pages">'
+        . '<span>Showing ' . $from . '&ndash;' . $to . ' of ' . $total
+        . ' &middot; Page ' . $page . ' of ' . $pages . '</span> ';
+    $link = static function (int $p, string $label, bool $current = false) use ($e, $listParams): string {
+        if ($current) return '<strong aria-current="page">' . $e($label) . '</strong> ';
+        return '<a href="' . zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS,
+            http_build_query($listParams + ['page' => $p])) . '">' . $e($label) . '</a> ';
+    };
+    if ($page > 1) $html .= $link($page - 1, '‹ Prev');
+    $lo = max(1, min($page - 2, $pages - 4));
+    for ($p = $lo; $p <= min($pages, $lo + 4); $p++) $html .= $link($p, (string)$p, $p === $page);
+    if ($page < $pages) $html .= $link($page + 1, 'Next ›');
+    return $html . '</nav>';
+};
 
 $orders = [];
+$totalOrders = 0;
 if ($tab === 'orders' && $detailId <= 0) {
     $where = [];
-    if ($filterStatus !== '') $where[] = "o.status = '" . $db->prepare_input($filterStatus) . "'";
+    if (isset($statuses[$filterStatus])) {
+        $where[] = "o.status = '" . $db->prepare_input($filterStatus) . "'";
+    } elseif ($filterStatus === 'open' || $filterStatus === 'closed') {
+        $set = $filterStatus === 'open' ? $openStatuses : $closedStatuses;
+        $where[] = "o.status IN ('" . implode("','", $set) . "')";
+    }
     if ($search !== '') {
         $like = "'%" . $db->prepare_input($search) . "%'";
         $where[] = "(o.customer_name LIKE $like OR o.customer_email LIKE $like"
             . " OR i.products_name LIKE $like OR i.products_model LIKE $like"
-            . " OR o.sample_order_id = " . (int)preg_replace('/\D+/', '', $search) . ")";
+            . (preg_match('/\d/', $search) ? " OR o.sample_order_id = " . (int)preg_replace('/\D+/', '', $search) : '') . ")";
     }
-    $sql = "SELECT o.*, i.products_name, i.products_model, i.manufacturers_name"
-        . " FROM " . TABLE_ZENX_SAMPLE_ORDERS . " o"
+    if ($fromDate !== '') $where[] = "o.date_added >= '" . $fromDate . " 00:00:00'";
+    if ($toDate !== '') $where[] = "o.date_added <= '" . $toDate . " 23:59:59'";
+    $from = " FROM " . TABLE_ZENX_SAMPLE_ORDERS . " o"
         . " LEFT JOIN " . TABLE_ZENX_SAMPLE_ORDER_ITEMS . " i ON i.sample_order_id = o.sample_order_id"
-        . ($where ? " WHERE " . implode(' AND ', $where) : '')
-        . " ORDER BY o.sample_order_id DESC LIMIT " . max(10, min(1000, (int)(defined('ZENX_SAMPLE_ADMIN_LIST_LIMIT') ? ZENX_SAMPLE_ADMIN_LIST_LIMIT : 200)));
-    $r = $db->Execute($sql);
-    while (!$r->EOF) { $orders[] = $r->fields; $r->MoveNext(); }
+        . ($where ? " WHERE " . implode(' AND ', $where) : '');
+    $r = $db->Execute("SELECT COUNT(DISTINCT o.sample_order_id) AS c" . $from);
+    $totalOrders = $r->EOF ? 0 : (int)$r->fields['c'];
+    $page = min($page, max(1, (int)ceil($totalOrders / $perPage)));
+    // Page by request id first so a multi-item request is one list row.
+    $ids = [];
+    $r = $db->Execute("SELECT DISTINCT o.sample_order_id" . $from
+        . " ORDER BY o.sample_order_id DESC LIMIT " . $perPage
+        . " OFFSET " . (($page - 1) * $perPage));
+    while (!$r->EOF) { $ids[] = (int)$r->fields['sample_order_id']; $r->MoveNext(); }
+    if ($ids !== []) {
+        $byId = [];
+        $r = $db->Execute("SELECT o.*, i.products_name, i.products_model, i.manufacturers_name"
+            . " FROM " . TABLE_ZENX_SAMPLE_ORDERS . " o"
+            . " LEFT JOIN " . TABLE_ZENX_SAMPLE_ORDER_ITEMS . " i ON i.sample_order_id = o.sample_order_id"
+            . " WHERE o.sample_order_id IN (" . implode(',', $ids) . ")"
+            . " ORDER BY o.sample_order_id DESC, i.sample_order_item_id ASC");
+        while (!$r->EOF) {
+            $id = (int)$r->fields['sample_order_id'];
+            if (!isset($byId[$id])) $byId[$id] = $r->fields;
+            $r->MoveNext();
+        }
+        foreach ($ids as $id) if (isset($byId[$id])) $orders[] = $byId[$id];
+    }
 }
 
 $detail = null; $detailItems = [];
@@ -150,6 +219,9 @@ if ($detailId > 0) {
 .zenx-so-tabs a.active{font-weight:700}.zenx-so-tiles{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
 .zenx-so-tile{border:1px solid #888;border-radius:.75rem;padding:.75rem 1rem;min-width:9rem;text-decoration:none}
 .zenx-so-tile b{display:block;font-size:1.4rem}
+.zenx-so-tile.active{font-weight:700;outline:2px solid currentColor}
+.zenx-so-pager{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.75rem 0}
+.zenx-so-pager a{padding:.35rem .7rem;border:1px solid #888;border-radius:.5rem;text-decoration:none}
 </style>
 </head>
 <body>
@@ -162,7 +234,7 @@ if ($detailId > 0) {
 
   <nav class="zenx-so-tabs" aria-label="Sample orders sections">
     <a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=orders'); ?>"
-       class="<?php echo $tab === 'orders' ? 'active' : ''; ?>">Sample Orders</a>
+       class="<?php echo $tab === 'orders' ? 'active' : ''; ?>">Sample Orders (<?php echo (int)$counts['open']; ?> open)</a>
     <a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=settings'); ?>"
        class="<?php echo $tab === 'settings' ? 'active' : ''; ?>">Settings</a>
     <a href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=cart'); ?>"
@@ -275,8 +347,9 @@ if ($detailId > 0) {
 
   <?php } else { ?>
     <div class="zenx-so-tiles">
-      <?php foreach ($statuses as $value => $label) { ?>
-        <a class="zenx-so-tile" href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS,
+      <?php foreach (['open' => 'Open'] + $statuses + ['closed' => 'Closed / Archived', 'all' => 'All'] as $value => $label) { ?>
+        <a class="zenx-so-tile<?php echo $filterStatus === $value ? ' active' : ''; ?>"
+           href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS,
             'tab=orders&status=' . $value); ?>"><b><?php echo (int)$counts[$value]; ?></b><?php echo $e($label); ?></a>
       <?php } ?>
     </div>
@@ -286,19 +359,28 @@ if ($detailId > 0) {
              placeholder="Name, email, product, model, or SO number"></label>
       <label>Status
         <select name="status">
-          <option value="">All</option>
-          <?php foreach ($statuses as $value => $label) { ?>
-            <option value="<?php echo $e($value); ?>"<?php echo $filterStatus === $value ? ' selected' : ''; ?>><?php echo $e($label); ?></option>
+          <?php foreach (['open' => 'Open', 'closed' => 'Closed / Archived', 'all' => 'All'] + $statuses as $value => $label) { ?>
+            <option value="<?php echo $e($value); ?>"<?php echo $filterStatus === $value ? ' selected' : ''; ?>><?php echo $e($label); ?> (<?php echo (int)$counts[$value]; ?>)</option>
+          <?php } ?>
+        </select></label>
+      <label>Received from <input type="date" name="from" value="<?php echo $e($fromDate); ?>"></label>
+      <label>to <input type="date" name="to" value="<?php echo $e($toDate); ?>"></label>
+      <label>Per page
+        <select name="per_page">
+          <?php foreach (array_unique([$perPageSetting, 10, 25, 50, 100]) as $n) { ?>
+            <option value="<?php echo (int)$n; ?>"<?php echo $perPage === (int)$n ? ' selected' : ''; ?>><?php echo (int)$n; ?></option>
           <?php } ?>
         </select></label>
       <button type="submit" class="btn btn-primary">Search</button>
       <a class="btn btn-outline-secondary" href="<?php echo zen_href_link(FILENAME_ZENX_SAMPLE_ORDERS, 'tab=orders'); ?>">Clear</a>
     </form>
 
-    <h2>Sample orders (<?php echo count($orders); ?>)</h2>
+    <h2>Sample orders (<?php echo (int)$totalOrders; ?>)</h2>
+    <?php echo $pager($totalOrders, count($orders)); ?>
     <?php if ($orders === []) { ?>
-      <p>No sample orders yet. When a customer orders a sample from a product
-         page, it will show up here as New.</p>
+      <p>No sample orders match. Open requests show here by default; finished
+         ones are under Closed / Archived. When a customer orders a sample
+         from a product page, it will show up here as New.</p>
     <?php } else { ?>
     <table class="table table-striped">
       <tr><th>Reference</th><th>Received</th><th>Customer</th><th>Sample</th><th>Qty</th><th>Delivery</th><th>Status</th><th></th></tr>
@@ -317,6 +399,7 @@ if ($detailId > 0) {
       </tr>
       <?php } ?>
     </table>
+    <?php echo $pager($totalOrders, count($orders)); ?>
     <?php } ?>
   <?php } ?>
 </div>
